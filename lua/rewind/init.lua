@@ -1,6 +1,11 @@
 local M = {}
 local DATA_FILE = vim.fn.stdpath("data") .. "/rewind.json"
 
+local defaults = {
+	auto_restore = false,
+}
+M.config = vim.deepcopy(defaults)
+
 local function get_open_files()
 	local files = {}
 	local current_buf = vim.api.nvim_get_current_buf()
@@ -82,13 +87,27 @@ local function restore()
 	end
 end
 
-function M.setup()
+function M.setup(opts)
+	M.config = vim.tbl_deep_extend("force", defaults, opts or {})
+
 	local group = vim.api.nvim_create_augroup("rewind", { clear = true })
 
 	vim.api.nvim_create_autocmd("VimLeavePre", {
 		group = group,
 		callback = save,
 	})
+
+	if M.config.auto_restore then
+		vim.api.nvim_create_autocmd("VimEnter", {
+			group = group,
+			nested = true,
+			callback = function()
+				if vim.fn.argc() == 0 then
+					restore()
+				end
+			end,
+		})
+	end
 
 	vim.api.nvim_create_user_command("Rewind", restore, {})
 end
