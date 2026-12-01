@@ -3,6 +3,7 @@ local DATA_FILE = vim.fn.stdpath("data") .. "/rewind.json"
 
 local function get_open_files()
 	local files = {}
+	local current_buf = vim.api.nvim_get_current_buf()
 
 	for _, buf in ipairs(vim.api.nvim_list_bufs()) do
 		local name = vim.api.nvim_buf_get_name(buf)
@@ -15,7 +16,12 @@ local function get_open_files()
 				pos = vim.api.nvim_buf_get_mark(buf, '"')
 			end
 
-			table.insert(files, { path = name, line = pos[1], col = pos[2] })
+			table.insert(files, {
+				path = name,
+				line = pos[1],
+				col = pos[2],
+				current = buf == current_buf,
+			})
 		end
 	end
 	return files
@@ -57,9 +63,22 @@ local function restore()
 		vim.notify("rewind: no saved session", vim.log.levels.WARN)
 		return
 	end
+	local current
+
 	for _, file in ipairs(files) do
-		vim.cmd.edit(file.path)
-		pcall(vim.api.nvim_win_set_cursor, 0, { file.line, file.col })
+		if vim.fn.filereadable(file.path) == 1 then
+			vim.cmd.edit(file.path)
+			pcall(vim.api.nvim_win_set_cursor, 0, { file.line, file.col })
+
+			if file.current then
+				current = file
+			end
+		end
+	end
+
+	if current then
+		vim.cmd.edit(current.path)
+		pcall(vim.api.nvim_win_set_cursor, 0, { current.line, current.col })
 	end
 end
 
