@@ -7,7 +7,15 @@ local function get_open_files()
 	for _, buf in ipairs(vim.api.nvim_list_bufs()) do
 		local name = vim.api.nvim_buf_get_name(buf)
 		if vim.bo[buf].buflisted and vim.bo[buf].buftype == "" and name ~= "" then
-			table.insert(files, name)
+			local win = vim.fn.bufwinid(buf)
+			local pos
+			if win ~= -1 then
+				pos = vim.api.nvim_win_get_cursor(win)
+			else
+				pos = vim.api.nvim_buf_get_mark(buf, '"')
+			end
+
+			table.insert(files, { path = name, line = pos[1], col = pos[2] })
 		end
 	end
 	return files
@@ -34,7 +42,6 @@ local function save()
 	if #files == 0 then
 		return
 	end
-
 	local data = load()
 	data[vim.fn.getcwd()] = files
 
@@ -50,9 +57,9 @@ local function restore()
 		vim.notify("rewind: no saved session", vim.log.levels.WARN)
 		return
 	end
-
 	for _, file in ipairs(files) do
-		vim.cmd.edit(file)
+		vim.cmd.edit(file.path)
+		pcall(vim.api.nvim_win_set_cursor, 0, { file.line, file.col })
 	end
 end
 
