@@ -47,7 +47,18 @@ local function load()
 	return decoded
 end
 
+local function write(data)
+	local table_json = vim.json.encode(data)
+	vim.fn.writefile({ table_json }, DATA_FILE)
+end
+
+local skip_save = false
+
 local function save()
+	if skip_save then
+		return
+	end
+
 	local files = get_open_files()
 
 	if #files == 0 then
@@ -55,9 +66,22 @@ local function save()
 	end
 	local data = load()
 	data[vim.fn.getcwd()] = files
+	write(data)
+end
 
-	local table_json = vim.json.encode(data)
-	vim.fn.writefile({ table_json }, DATA_FILE)
+local function clear()
+	local data = load()
+	local project = vim.fn.getcwd()
+
+	if not data[project] then
+		vim.notify("rewind: no saved session", vim.log.levels.WARN)
+		return
+	end
+
+	data[project] = nil
+	write(data)
+	skip_save = true
+	vim.notify("rewind: session cleared", vim.log.levels.INFO)
 end
 
 local function restore()
@@ -109,6 +133,23 @@ function M.setup(opts)
 		})
 	end
 
-	vim.api.nvim_create_user_command("Rewind", restore, {})
+	local subcommands = { "clear" }
+
+	vim.api.nvim_create_user_command("Rewind", function(cmd)
+		if cmd.args == "" then
+			restore()
+		elseif cmd.args == "clear" then
+			clear()
+		else
+			vim.notify("rewind: unknown subcommand " .. cmd.args, vim.log.levels.ERROR)
+		end
+	end, {
+		nargs = "?",
+		complete = function(arg_lead)
+			return vim.tbl_filter(function(name)
+				return vim.startswith(name, arg_lead)
+			end, subcommands)
+		end,
+	})
 end
 return M
