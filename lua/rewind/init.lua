@@ -69,6 +69,14 @@ local function save()
 	write(data)
 end
 
+local SAVE_DELAY = 1000 -- ms to wait after the last change before saving
+local save_timer = vim.uv.new_timer()
+
+local function save_later()
+	save_timer:stop()
+	save_timer:start(SAVE_DELAY, 0, vim.schedule_wrap(save))
+end
+
 local function clear()
 	local data = load()
 	local project = vim.fn.getcwd()
@@ -167,7 +175,15 @@ function M.setup(opts)
 
 	vim.api.nvim_create_autocmd("VimLeavePre", {
 		group = group,
-		callback = save,
+		callback = function()
+			save_timer:stop()
+			save()
+		end,
+	})
+
+	vim.api.nvim_create_autocmd({ "BufEnter", "BufDelete", "CursorHold" }, {
+		group = group,
+		callback = save_later,
 	})
 
 	if M.config.auto_restore then
