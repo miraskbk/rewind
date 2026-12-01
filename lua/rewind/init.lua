@@ -111,6 +111,55 @@ local function restore()
 	end
 end
 
+local function has_unsaved_changes()
+	for _, buf in ipairs(vim.api.nvim_list_bufs()) do
+		if vim.bo[buf].buflisted and vim.bo[buf].modified then
+			return true
+		end
+	end
+	return false
+end
+
+local function switch_to(project)
+	if vim.fn.isdirectory(project) == 0 then
+		vim.notify("rewind: folder no longer exists: " .. project, vim.log.levels.WARN)
+		return
+	end
+
+	save()
+	vim.cmd("silent! %bdelete")
+	vim.fn.chdir(project)
+	skip_save = false
+	restore()
+end
+
+local function list()
+	local projects = vim.tbl_keys(load())
+
+	if #projects == 0 then
+		vim.notify("rewind: no saved sessions", vim.log.levels.WARN)
+		return
+	end
+
+	if has_unsaved_changes() then
+		vim.notify("rewind: save your changes before switching", vim.log.levels.WARN)
+		return
+	end
+
+	table.sort(projects)
+
+	vim.ui.select(projects, {
+		prompt = "rewind: pick a session",
+		format_item = function(project)
+			return vim.fn.fnamemodify(project, ":~")
+		end,
+	}, function(choice)
+		if choice then
+			switch_to(choice)
+		end
+	end)
+end
+
 function M.setup(opts)
 	M.config = vim.tbl_deep_extend("force", defaults, opts or {})
 
@@ -133,13 +182,15 @@ function M.setup(opts)
 		})
 	end
 
-	local subcommands = { "clear" }
+	local subcommands = { "clear", "list" }
 
 	vim.api.nvim_create_user_command("Rewind", function(cmd)
 		if cmd.args == "" then
 			restore()
 		elseif cmd.args == "clear" then
 			clear()
+		elseif cmd.args == "list" then
+			list()
 		else
 			vim.notify("rewind: unknown subcommand " .. cmd.args, vim.log.levels.ERROR)
 		end
